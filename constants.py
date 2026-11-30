@@ -5,6 +5,7 @@ CACHE_DIRS: frozenset[str] = frozenset(
         ".mypy_cache",
         ".ruff_cache",
         ".pytest_cache",
+        "__pycache__",
     },
 )
 

@@ -18,11 +18,12 @@ _VENV_MARKERS: tuple[Path, ...] = (
 
 # Directory names skipped when computing the latest code mtime so that
 # tool-managed files don't mask the real source modification time.
+# Cache directories (including ``__pycache__``) are pruned separately via
+# ``is_venv_directory()``.
 _NON_CODE_DIRS: frozenset[str] = frozenset(
     {
         ".git",
         ".tox",
-        "__pycache__",
         "node_modules",
     },
 )
@@ -34,10 +35,14 @@ _NON_CODE_DIRS: frozenset[str] = frozenset(
 _NEVER_DESCEND_NAMES: frozenset[str] = frozenset(
     {
         ".git",
-        "__pycache__",
         "node_modules",
     },
 )
+
+# Cache directory names that may appear at any depth inside a project
+# (e.g. one per package). Their owning project is resolved by walking up
+# to the nearest directory with package management files.
+_NESTED_CACHE_DIRS: frozenset[str] = frozenset({"__pycache__"})
 
 
 def is_venv_directory(directory_path: Path) -> bool:
@@ -84,7 +89,10 @@ def get_project_directory(candidate: Path) -> Path:
 
     Normally the candidate's parent is the project directory. When the
     candidate sits inside a ``.tox`` tree, the project is one level
-    higher because tox manages its own venvs per project.
+    higher because tox manages its own venvs per project. Nested caches
+    such as ``__pycache__`` live inside package subdirectories, so the
+    nearest ancestor containing package management files is used
+    instead, falling back to the parent when none is found.
 
     Args:
         candidate: A venv or cache directory under evaluation.
@@ -95,7 +103,25 @@ def get_project_directory(candidate: Path) -> Path:
     parent = candidate.parent
     if parent.name == ".tox":
         return parent.parent
+    if candidate.name in _NESTED_CACHE_DIRS:
+        return _find_package_root(parent) or parent
     return parent
+
+
+def _find_package_root(start: Path) -> Path | None:
+    """Return the nearest ancestor of ``start`` with package files.
+
+    Args:
+        start: Directory to begin the upward search from (inclusive).
+
+    Returns:
+        The first directory, from ``start`` upward, containing any known
+        package management file, or ``None`` when none is found.
+    """
+    for directory in (start, *start.parents):
+        if any((directory / file).exists() for file in PACKAGE_FILES):
+            return directory
+    return None
 
 
 def get_latest_code_mtime(
@@ -105,10 +131,10 @@ def get_latest_code_mtime(
     """Return the latest mtime of source files under ``project_dir``.
 
     Subdirectories that look like virtual environments or cache
-    directories, plus common tool-managed directories such as ``.git``,
-    ``.tox``, ``__pycache__`` and ``node_modules``, are pruned from the
-    walk so that auto-regenerated files don't mask the real code
-    modification time.
+    directories (including ``__pycache__``), plus common tool-managed
+    directories such as ``.git``, ``.tox`` and ``node_modules``, are
+    pruned from the walk so that auto-regenerated files don't mask the
+    real code modification time.
 
     When ``cutoff`` is given, the walk exits as soon as one file with
     ``mtime >= cutoff`` is seen. This is sound because callers only need

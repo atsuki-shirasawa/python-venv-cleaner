@@ -79,7 +79,7 @@ Key functions in main.py:
 
 - `is_venv_directory()`: Identifies virtual environments and cache directories
 - `has_python_package_files()`: Validates parent directory contains Python project files
-- `get_project_directory()`: Resolves the owning project directory of a candidate (handles `.tox`)
+- `get_project_directory()`: Resolves the owning project directory of a candidate (handles `.tox` and nested `__pycache__`)
 - `get_latest_code_mtime()`: Finds the latest mtime of source files in a project, pruning venv/cache/.git/.tox/__pycache__/node_modules
 - `get_directory_size()`: Calculates total directory size recursively
 - `format_size()`: Formats a byte count as MB or GB
@@ -184,11 +184,12 @@ Example: `feat(auth): implement JWT authentication`
 
 ### Cache Directory Handling
 
-Cache directories (`.mypy_cache`, `.ruff_cache`, `.pytest_cache`) are treated differently from virtual environments:
+Cache directories (`.mypy_cache`, `.ruff_cache`, `.pytest_cache`, `__pycache__`) are treated differently from virtual environments:
 
 - They don't require parent directories to have package management files
 - They are considered for deletion when the owning project's code hasn't been modified for longer than the threshold (the same rule as venvs)
 - The special handling is in the `should_process_directory()` function
+- `__pycache__` appears inside package subdirectories, so `get_project_directory()` walks up to the nearest ancestor containing a package management file (falling back to the parent) to judge age at the project level
 
 ### Age Determination
 

@@ -31,6 +31,7 @@ A directory is considered for deletion when:
    - `.mypy_cache`
    - `.ruff_cache`
    - `.pytest_cache`
+   - `__pycache__` (may appear at any depth; its owning project is the nearest ancestor containing a package management file)
 
 3. AND it has Python package management files in its parent directory:
 
